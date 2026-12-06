@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}The Wastepedition{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% if partner_mode %}is-partner{% endif %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('partner') if partner_mode else url_for('home') }}" aria-label="The Wastepedition home">
+        <svg class="brand-mark" viewBox="0 0 24 40" aria-hidden="true">
+          <path d="M9 2h6v5l3 4v25a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V11l3-4z" />
+          <path class="brand-mark-line" d="M6 20h12M6 27h12" />
+        </svg>
+        <span class="brand-text"><small>The</small> Wastepedition{% if partner_mode %} <small class="brand-partner">Partners</small>{% endif %}</span>
+      </a>
+
+      {% if partner_mode %}
+        <div class="nav">
+          <a href="{{ url_for('home') }}">Back to user view</a>
+        </div>
+      {% else %}
+        <nav class="nav" aria-label="Main">
+          <a href="{{ url_for('home') }}" {% if active == 'home' %}aria-current="page"{% endif %}>Dashboard</a>
+          <a href="{{ url_for('map_view') }}" {% if active == 'map' %}aria-current="page"{% endif %}>Map</a>
+          <a href="{{ url_for('rewards') }}" {% if active == 'rewards' %}aria-current="page"{% endif %}>Rewards</a>
+          <a href="{{ url_for('history') }}" {% if active == 'history' %}aria-current="page"{% endif %}>History</a>
+          <a class="btn btn-sign nav-cta" href="{{ url_for('return_bottles') }}" {% if active == 'return' %}aria-current="page"{% endif %}>Return bottles</a>
+        </nav>
+      {% endif %}
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes" role="status">
+        {% for category, message in messages %}
+          <p class="flash flash-{{ category }}">{{ message }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main id="main" class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>The Wastepedition: reshaping the Philippines into a cleaner and greener paradise, one waste at a time.</p>
+    {% if not partner_mode %}<p><a href="{{ url_for('partner') }}">See the kiosk and partner side</a></p>{% endif %}
+  </footer>
+
+  {% if not partner_mode %}
+  <nav class="tabbar" aria-label="Main (mobile)">
+    <a href="{{ url_for('home') }}" {% if active == 'home' %}aria-current="page"{% endif %}>Home</a>
+    <a href="{{ url_for('map_view') }}" {% if active == 'map' %}aria-current="page"{% endif %}>Map</a>
+    <a class="tabbar-cta" href="{{ url_for('return_bottles') }}" {% if active == 'return' %}aria-current="page"{% endif %}>Return</a>
+    <a href="{{ url_for('rewards') }}" {% if active == 'rewards' %}aria-current="page"{% endif %}>Rewards</a>
+    <a href="{{ url_for('history') }}" {% if active == 'history' %}aria-current="page"{% endif %}>History</a>
+  </nav>
+  {% endif %}
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

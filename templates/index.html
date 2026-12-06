@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · The Wastepedition{% endblock %}
+
+{% block content %}
+{% set pct = [quota.pct, 1] | min %}
+
+<section class="dash-hero">
+  <div class="dash-hero-text">
+    <h1>Hi, Kaito.</h1>
+    <p class="lede">
+      You've recycled <strong>{{ "%.1f"|format(total_kg) }} kg</strong> of PET bottles so far,
+      about {{ "{:,}".format(total_bottles) }} bottles kept out of canals and landfills.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-sign" href="{{ url_for('return_bottles') }}">Return bottles</a>
+      <a class="btn btn-ghost" href="{{ url_for('map_view') }}">Find a kiosk</a>
+    </div>
+  </div>
+
+  {# The scale: this week's points quota #}
+  <figure class="scale" aria-labelledby="scale-caption">
+    <p class="scale-title">This week's points quota</p>
+    <svg class="scale-dial" viewBox="0 0 240 150" role="img"
+         aria-label="{{ quota.used_kg }} of {{ quota.quota_kg }} kilos of this week's points quota used">
+      <path class="scale-track" d="M 20 125 A 100 100 0 0 1 220 125" pathLength="100" />
+      <path class="scale-fill {% if quota.full %}is-full{% endif %}" d="M 20 125 A 100 100 0 0 1 220 125" pathLength="100"
+            stroke-dasharray="{{ (pct * 100)|round(2) }} 100" />
+      {% for i in range(0, 21) %}
+        <line class="scale-tick {% if i % 5 == 0 %}is-major{% endif %}"
+              x1="120" y1="{{ 37 if i % 5 == 0 else 41 }}" x2="120" y2="48"
+              transform="rotate({{ -90 + i * 9 }} 120 125)" />
+      {% endfor %}
+      <g class="scale-needle" style="--angle: {{ (-90 + pct * 180)|round(2) }}deg">
+        <line x1="120" y1="125" x2="120" y2="44" />
+        <circle cx="120" cy="125" r="8" />
+      </g>
+      <text class="scale-end" x="20" y="146" text-anchor="middle">0 kg</text>
+      <text class="scale-end" x="220" y="146" text-anchor="middle">{{ quota.quota_kg|round(1) }} kg</text>
+    </svg>
+    <figcaption id="scale-caption">
+      <span class="scale-amount">{{ "%.1f"|format(quota.used_kg) }} <small>of {{ "%.1f"|format(quota.quota_kg) }} kg</small></span>
+      {% if quota.full %}
+        <span class="scale-note">Quota reached. Bottles you bring this week are still recycled; points start again Monday.</span>
+      {% else %}
+        <span class="scale-note">{{ "%.1f"|format(quota.left_kg) }} kg (about {{ quota.left_bottles }} bottles) left to earn points. Resets Monday{% if quota.days_left > 1 %}, in {{ quota.days_left }} days{% endif %}.</span>
+      {% endif %}
+    </figcaption>
+  </figure>
+</section>
+
+<section class="stat-strip" aria-label="Your totals">
+  <a class="stat stat-link" href="{{ url_for('rewards') }}">
+    <span class="stat-value">{{ "{:,}".format(balance) }}</span>
+    <span class="stat-label">points to spend{% if affordable_count %}: {{ affordable_count }} reward{{ "s" if affordable_count != 1 }} ready{% endif %}</span>
+  </a>
+  <div class="stat">
+    <span class="stat-value">{{ streak }}</span>
+    <span class="stat-label">week{{ "s" if streak != 1 }} in a row with a return</span>
+  </div>
+  <div class="stat">
+    <span class="stat-value">{{ "%.1f"|format(total_kg) }} kg</span>
+    <span class="stat-label">recycled all time</span>
+  </div>
+</section>
+
+<div class="dash-grid">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Recent deposits</h2>
+      <a href="{{ url_for('history') }}">See all</a>
+    </div>
+    {% if recent %}
+      <ul class="return-list">
+        {% for t in recent %}
+          <li>
+            <a href="{{ url_for('receipt', txn_id=t.id) }}">
+              <span class="rl-main">
+                <span class="rl-shop">{{ t.location.name }}</span>
+                <span class="rl-date">{{ t.created_at.strftime("%b %d") }}</span>
+              </span>
+              <span class="rl-side">
+                {% if t.status == "verified" %}+{{ t.total_points }} pts{% else %}~{{ t.bottle_count }} bottles{% endif %}
+                {% include "_status_pill.html" %}
+              </span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty">
+        <p>No deposits yet. Rinse your bottles, take the caps off, and show your QR at any kiosk.</p>
+        <a class="btn btn-sign" href="{{ url_for('return_bottles') }}">Return bottles</a>
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="dash-side">
+    <section class="panel next-reward">
+      {% if next_reward %}
+        {% set rpct = [balance / next_reward.cost * 100, 100] | min %}
+        <h2>Next reward</h2>
+        <p class="nr-name">{{ next_reward.name }}</p>
+        <div class="sackbar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ next_reward.cost }}" aria-valuenow="{{ balance }}" aria-label="Points toward {{ next_reward.name }}">
+          <span style="width: {{ rpct|round(1) }}%"></span>
+        </div>
+        <p class="muted">{{ next_reward.cost - balance }} more points. {% if affordable_count %}You can already redeem {{ affordable_count }} other reward{{ "s" if affordable_count != 1 }}.{% endif %}</p>
+      {% else %}
+        <h2>Rewards</h2>
+        <p class="muted">You have enough points for every reward.</p>
+      {% endif %}
+      <a href="{{ url_for('rewards') }}" class="link-strong">Browse rewards</a>
+    </section>
+
+    <section class="panel">
+      <h2>Katipunan this month</h2>
+      {% set cpct = [community.month_kg / community.goal_kg * 100, 100] | min if community.goal_kg else 0 %}
+      <p class="community-count">
+        <span class="big-num">{{ "%.0f"|format(community.month_kg) }}</span>
+        of {{ community.goal_kg }} kg goal
+      </p>
+      <div class="sackbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ cpct|round|int }}" aria-label="Community goal progress">
+        <span style="width: {{ cpct|round(1) }}%"></span>
+      </div>
+      <p class="muted">About {{ "{:,}".format(community.month_bottles) }} bottles from {{ community.active_users }} people.</p>
+    </section>
+  </div>
+</div>
+
+<section class="panel rules" id="how-points-work">
+  <h2>How points work</h2>
+  <div class="rules-grid">
+    <div>
+      <h3>Earn</h3>
+      <ul class="rules-list">
+        <li><strong>{{ rules.points_per_kg }} points per kilo</strong>, based on the weight the kiosk measures.</li>
+        <li><strong>+{{ rules.clean_pct }}%</strong> when the kiosk's sensor finds your bottles clean.</li>
+        <li><strong>+{{ rules.streak_bonus }} points</strong> for your first return each week. Small weekly returns beat one big pile.</li>
+      </ul>
+    </div>
+    <div class="quota-explainer">
+      <h3>Why there's a weekly quota</h3>
+      <p>
+        Only the first <strong>{{ quota.quota_kg|round(1) }} kg</strong> each week (about {{ quota.quota_bottles }} bottles) earns points,
+        so you can earn at most <strong>{{ quota.max_points }} points a week</strong>. That covers what a person or household
+        normally uses. Buying extra drinks just to cash in doesn't pay.
+      </p>
+      <p>Over the quota? Bring them anyway. They're still recycled and still count in your history. They just don't earn points.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}

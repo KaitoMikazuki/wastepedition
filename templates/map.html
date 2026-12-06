@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Map · The Wastepedition{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="map-layout">
+  <aside class="map-side">
+    <h1>Find a kiosk</h1>
+    <p class="muted">Kiosks sit in busy, well-lit spots with security close by: campuses, malls and condominium lobbies. Refill stations and partner shops are where you spend your points.</p>
+
+    <button type="button" class="btn btn-sign btn-block" id="find-nearest">Find the nearest kiosk</button>
+    <p class="geo-msg" id="geo-msg" role="status"></p>
+
+    <fieldset class="filters">
+      <legend class="visually-hidden">Filter shops</legend>
+      <label><input type="checkbox" id="f-open"> Open now</label>
+      <label><input type="checkbox" id="f-partners" checked> Refill and partner shops</label>
+      <label><input type="checkbox" id="f-junkshops"> Partner junkshops</label>
+    </fieldset>
+
+    <ul class="shop-list" id="shop-list" aria-live="polite">
+      <li class="muted">Loading places…</li>
+    </ul>
+  </aside>
+
+  <div class="map-wrap">
+    <ul class="map-legend" aria-label="Map key">
+      <li><span class="dot dot-kiosk"></span> Kiosk</li>
+      <li><span class="dot dot-refill"></span> Refill station</li>
+      <li><span class="dot dot-shop"></span> Partner shop</li>
+      <li><span class="dot dot-junkshop"></span> Junkshop (not for walk-ins)</li>
+    </ul>
+    <div id="map" class="map" aria-label="Map of kiosks and partner places"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+  window.WASTEPEDITION = {
+    apiUrl: "{{ url_for('api_locations') }}",
+    returnUrl: "{{ url_for('return_bottles') }}",
+    rewardsUrl: "{{ url_for('rewards') }}"
+  };
+</script>
+<script src="{{ url_for('static', filename='js/map.js') }}"></script>
+{% endblock %}

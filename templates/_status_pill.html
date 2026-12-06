@@ -1,0 +1,7 @@
+{# Include where a Transaction named `t` exists. #}
+{% set _labels = {
+  "pending": "Waiting for kiosk",
+  "verified": "Weighed",
+  "rejected": "Not accepted"
+} %}
+<span class="pill pill-{{ t.status }}">{{ _labels.get(t.status, t.status) }}</span>

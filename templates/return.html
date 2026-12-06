@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Return bottles · The Wastepedition{% endblock %}
+
+{% set form = form or {} %}
+{% set errors = errors or {} %}
+{% set method = form.get("method", "qr") %}
+
+{% block content %}
+<div class="return-layout">
+  <section class="prep">
+    <h1>Return your bottles</h1>
+    <p class="lede">Drop them in any Wastepedition kiosk. Clean bottles are easier to recycle and earn a 20% bonus.</p>
+
+    <ol class="prep-steps">
+      <li>
+        <h2>Empty and rinse</h2>
+        <p>A quick rinse is enough. Leftover drinks make a batch harder to recycle, and the kiosk checks for them.</p>
+      </li>
+      <li>
+        <h2>Identify yourself at the kiosk</h2>
+        <p>Hold your QR up to the scanner, or type a return code on the keypad. Then put your bottles in and the kiosk weighs them.</p>
+      </li>
+    </ol>
+
+    <div class="accepts">
+      <div>
+        <h3>Accepted</h3>
+        <p>Water, soft drink and juice bottles marked <strong>PET</strong> or with a <strong>1</strong> inside the recycling triangle on the bottom.</p>
+      </div>
+      <div>
+        <h3>Not accepted</h3>
+        <p>Cooking oil bottles, bottles with food or chemicals inside, and plastic cups or bags.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel return-form-panel">
+    <div class="quota-box {% if quota.full %}is-full{% endif %}">
+      <div class="quota-box-head">
+        <span class="quota-box-title">Weekly points quota</span>
+        <span class="quota-box-num">{{ "%.1f"|format(quota.used_kg) }} / {{ "%.1f"|format(quota.quota_kg) }} kg</span>
+      </div>
+      <div class="quota-meter" aria-hidden="true"><span style="width: {{ ([quota.pct, 1]|min * 100)|round(1) }}%"></span></div>
+      {% if quota.full %}
+        <p>You've hit this week's quota. Bottles you return will still be recycled and logged, but won't earn points until Monday.</p>
+      {% else %}
+        <p>The next <strong>{{ "%.1f"|format(quota.left_kg) }} kg</strong> (about {{ quota.left_bottles }} bottles) you return this week earns points. Anything over that is still recycled, just without points.</p>
+      {% endif %}
+    </div>
+
+    <fieldset class="method-toggle">
+      <legend>How do you want to identify yourself?</legend>
+      <label class="method-option">
+        <input type="radio" name="method" value="qr" form="none" {% if method == "qr" %}checked{% endif %}>
+        <span><strong>Show my QR</strong><small>The kiosk scans it. Nothing to log first.</small></span>
+      </label>
+      <label class="method-option">
+        <input type="radio" name="method" value="code" form="none" {% if method == "code" %}checked{% endif %}>
+        <span><strong>Use a code</strong><small>Get a code and type it into the kiosk keypad.</small></span>
+      </label>
+    </fieldset>
+
+    {# Option 1: static member QR #}
+    <div class="qr-panel" id="qr-panel" {% if method != "qr" %}hidden{% endif %}>
+      <div class="qr-card">
+        <img class="qr-img" src="{{ url_for('static', filename='img/member-qr.svg') }}" alt="Your member QR code, {{ member_code }}" width="220" height="220">
+        <p class="qr-name">{{ current_user.name }}</p>
+        <p class="qr-code">{{ member_code }}</p>
+      </div>
+      <p class="qr-help">Hold this up to the scanner on the kiosk, then put your bottles in. The kiosk weighs them and your points show up in your history.</p>
+      <a class="btn btn-ghost btn-block" href="{{ url_for('map_view') }}">Find a kiosk</a>
+    </div>
+
+    {# Option 2: get a return code #}
+    <div id="code-panel" {% if method != "code" %}hidden{% endif %}>
+      {% if errors.form %}<p class="notice notice-error form-error">{{ errors.form }}</p>
+      {% elif open_returns >= max_open %}<p class="notice notice-error form-error">You have {{ open_returns }} codes waiting to be used at a kiosk. Use those first, then get a new one.</p>{% endif %}
+
+      <form method="POST" class="return-form" novalidate>
+        <input type="hidden" name="method" value="code">
+        <div class="field {% if errors.kiosk_id %}has-error{% endif %}">
+          <label for="kiosk_id">Kiosk</label>
+          <select id="kiosk_id" name="kiosk_id" required>
+            <option value="">Choose a kiosk</option>
+            {% for k in kiosks %}
+              {% set sel = (form.get("kiosk_id")|string == k.id|string) or (selected_id and selected_id|string == k.id|string) %}
+              <option value="{{ k.id }}" {% if sel %}selected{% endif %}>{{ k.name }}, {{ k.setting }}{% if k.is_full %} (bin full){% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if errors.kiosk_id %}<p class="field-error">{{ errors.kiosk_id }}</p>{% endif %}
+        </div>
+
+        <div class="field {% if errors.bottle_count %}has-error{% endif %}">
+          <label for="bottle_count">About how many bottles?</label>
+          <input id="bottle_count" name="bottle_count" type="number" min="1" step="1" inputmode="numeric"
+                 value="{{ form.get('bottle_count', '') }}" required>
+          <p class="field-hint">An estimate is fine. The kiosk weighs your bottles, and your points come from that weight.</p>
+          {% if errors.bottle_count %}<p class="field-error">{{ errors.bottle_count }}</p>{% endif %}
+        </div>
+
+        <button type="submit" class="btn btn-sign btn-block" {% if open_returns >= max_open %}disabled{% endif %}>Get my return code</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const radios = document.querySelectorAll('input[name="method"][form="none"]');
+    const qr = document.getElementById("qr-panel");
+    const code = document.getElementById("code-panel");
+    function update() {
+      const isQr = document.querySelector('input[name="method"][form="none"]:checked').value === "qr";
+      qr.hidden = !isQr;
+      code.hidden = isQr;
+    }
+    radios.forEach((r) => r.addEventListener("change", update));
+    update();
+  })();
+</script>
+{% endblock %}

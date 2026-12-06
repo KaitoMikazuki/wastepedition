@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Rewards · The Wastepedition{% endblock %}
+
+{% block content %}
+<section class="rewards-head">
+  <div>
+    <h1>Rewards</h1>
+    <p class="lede">Spend your points on things that replace bottled drinks: refills, tumblers and bring-your-own-cup perks. Points have no cash value.</p>
+  </div>
+  <div class="points-card">
+    <span class="points-card-label">Your points</span>
+    <span class="points-card-num">{{ "{:,}".format(bal.balance) }}</span>
+    <span class="points-card-sub">{{ "{:,}".format(bal.earned) }} earned, {{ "{:,}".format(bal.spent) }} spent</span>
+    <span class="points-card-quota">
+      {% if quota.full %}This week's quota is full. You can earn again on Monday.
+      {% else %}You can still earn points on {{ "%.1f"|format(quota.left_kg) }} kg this week.{% endif %}
+    </span>
+  </div>
+</section>
+
+{% if active_codes %}
+<section class="codes" id="codes">
+  <h2>Ready to use</h2>
+  <p class="muted">Show the code at the partner. It expires after {{ expiry_days }} days; if you don't use it, the points come back.</p>
+  <ul class="code-list">
+    {% for c in active_codes %}
+      <li class="code-ticket {% if c.code == new_code %}is-new{% endif %}">
+        <span class="code-ticket-code">{{ c.code }}</span>
+        <span class="code-ticket-name">{{ c.reward.name }}</span>
+        <span class="code-ticket-where">{{ c.reward.partner.name if c.reward.partner else "The Wastepedition" }}</span>
+        <span class="code-ticket-exp">Use by {{ c.expires_at.strftime("%b %d") }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% for group in catalog %}
+<section class="reward-group">
+  <div class="reward-group-head">
+    <h2>{{ group.title }}</h2>
+    <p class="muted">{{ group.blurb }}</p>
+  </div>
+  <ul class="reward-grid">
+    {% for item in group["items"] %}
+      {% set r = item.reward %}
+      <li class="reward {% if item.ok %}is-ready{% endif %}">
+        <div class="reward-top">
+          <h3>{{ r.name }}</h3>
+          <span class="reward-cost">{{ r.cost }} <small>pts</small></span>
+        </div>
+        <p class="reward-desc">{{ r.description }}</p>
+        <p class="reward-where">
+          {% if r.partner %}At {{ r.partner.name }}{% else %}Handled by The Wastepedition{% endif %}
+          {% if r.monthly_limit %}<span class="reward-limit">Limit {{ r.monthly_limit }} a month</span>{% endif %}
+        </p>
+        {% if item.ok %}
+          <form method="POST" action="{{ url_for('redeem_reward', reward_id=r.id) }}"
+                data-confirm="Use {{ r.cost }} points for: {{ r.name }}?">
+            <button type="submit" class="btn btn-sign btn-block">
+              {% if r.category == "giveback" %}Donate {{ r.cost }} points{% else %}Redeem{% endif %}
+            </button>
+          </form>
+        {% else %}
+          {% set rpct = [bal.balance / r.cost * 100, 100]|min if r.cost else 0 %}
+          <div class="reward-progress" aria-hidden="true"><span style="width: {{ rpct|round(1) }}%"></span></div>
+          <p class="reward-reason">{{ item.reason }}</p>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+{% if past_codes %}
+<section class="panel past-codes">
+  <h2>Used and expired</h2>
+  <ul class="past-list">
+    {% for c in past_codes %}
+      <li>
+        <span><strong>{{ c.reward.name }}</strong> <span class="muted small">{{ c.code }}</span></span>
+        <span class="muted small">
+          {% if c.effective_status == "used" %}
+            {{ "Donated" if c.reward.category == "giveback" else "Used" }} {{ c.used_at.strftime("%b %d") }}, {{ c.cost }} pts
+          {% else %}
+            Expired {{ c.expires_at.strftime("%b %d") }}, points returned
+          {% endif %}
+        </span>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("form[data-confirm]").forEach((f) =>
+    f.addEventListener("submit", (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+</script>
+{% endblock %}

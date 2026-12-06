@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% set partner_mode = true %}
+{% block title %}{{ loc.name }} · Partner portal{% endblock %}
+
+{% block content %}
+{% set kind_labels = {"kiosk": "Kiosk", "junkshop": "Junkshop", "refill": "Refill station", "shop": "Partner shop"} %}
+<form method="GET" action="{{ url_for('partner_switch') }}" class="viewing-as">
+  <label for="location_id">Viewing the portal as</label>
+  <select id="location_id" name="location_id" onchange="this.form.submit()">
+    {% for p in switchable %}
+      <option value="{{ p.id }}" {% if p.id == loc.id %}selected{% endif %}>{{ p.name }} ({{ kind_labels.get(p.kind, p.kind)|lower }})</option>
+    {% endfor %}
+  </select>
+  <noscript><button class="btn btn-ghost btn-small">Switch</button></noscript>
+</form>
+
+<div class="page-head">
+  <h1>{{ loc.name }}</h1>
+  <p class="muted">{{ kind_labels.get(loc.kind, loc.kind) }}{% if loc.setting %}, {{ loc.setting|lower }}{% endif %}{% if loc.hours %}, open {{ loc.hours }}{% endif %}.
+  {% if loc.kind == "kiosk" %}This is the kiosk's screen: it scans members, weighs bottles and tracks its bin.
+  {% elif loc.kind == "junkshop" %}Kiosk bins are brought here. Update each batch as it moves along.
+  {% else %}This is where partner staff check reward codes.{% endif %}</p>
+</div>
+
+<div class="partner-grid">
+  {% if loc.kind == "kiosk" %}
+  <section class="panel partner-verify">
+    <h2>Scan a member</h2>
+    <div class="demo-hint">
+      <p><strong>Demo:</strong> on a real kiosk the camera scans the member's QR. Here, pretend it did.</p>
+      <a class="btn btn-ghost btn-small" href="{{ url_for('partner', code=demo_member.member_code) }}">Simulate scanning {{ demo_member.name }}'s QR</a>
+    </div>
+    <form method="GET" class="lookup">
+      <label for="code" class="visually-hidden">Member or return code</label>
+      <input id="code" name="code" placeholder="Member code (WP-…) or return code (WX-…)" value="{{ code }}" autocomplete="off" autocapitalize="characters">
+      <button class="btn btn-ghost" type="submit">Find</button>
+    </form>
+    {% if lookup_error %}<p class="notice notice-error">{{ lookup_error }}</p>{% endif %}
+
+    {% if found_member %}
+      {% set q = member_quota %}
+      <div class="found member-found">
+        <p class="found-code">{{ found_member.name }}</p>
+        <p class="muted small">{{ found_member.member_code }} · scanned at this kiosk</p>
+        {% if q.full %}
+          <p class="notice notice-error">Weekly quota reached. Bottles are still accepted and recycled, but earn no points until Monday.</p>
+        {% else %}
+          <p>Points left this week: <strong>{{ "%.1f"|format(q.left_kg) }} kg</strong> (about {{ q.left_bottles }} bottles).</p>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('kiosk_scan') }}" class="verify-form">
+          <input type="hidden" name="user_id" value="{{ found_member.id }}">
+          <div class="field">
+            <label for="weight_kg">Weight on the scale (kg)</label>
+            <input id="weight_kg" name="weight_kg" type="number" step="0.01" min="0.01" max="50" inputmode="decimal" required autofocus>
+          </div>
+          <label class="check"><input type="checkbox" name="clean"> Bottles are clean (rinsed, caps off)</label>
+          <button class="btn btn-sign btn-block" type="submit">Accept bottles and give points</button>
+        </form>
+      </div>
+    {% endif %}
+
+    {% if found_txn %}
+      {% set t = found_txn %}
+      <div class="found">
+        <p class="found-code">{{ t.code }}</p>
+        <p>{{ t.user.name }} · typed code · about {{ t.bottle_count }} bottles</p>
+        <form method="POST" action="{{ url_for('partner_verify', txn_id=t.id) }}" class="verify-form">
+          <div class="field">
+            <label for="weight_kg">Weight on the scale (kg)</label>
+            <input id="weight_kg" name="weight_kg" type="number" step="0.01" min="0.01" max="50" inputmode="decimal" required autofocus>
+          </div>
+          <label class="check"><input type="checkbox" name="clean"> Bottles are clean (rinsed, caps off)</label>
+          <button class="btn btn-sign btn-block" type="submit">Accept bottles and give points</button>
+        </form>
+        <details class="reject">
+          <summary>Can't accept these bottles?</summary>
+          <form method="POST" action="{{ url_for('partner_reject', txn_id=t.id) }}">
+            <div class="field">
+              <label for="reason">Reason (the member will see this)</label>
+              <input id="reason" name="reason" type="text" placeholder="e.g. Bottles had food inside">
+            </div>
+            <button class="btn btn-ghost" type="submit">Mark as not accepted</button>
+          </form>
+        </details>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Bin status</h2>
+    <div class="bin-card">
+      <p><strong>{{ loc.bin_kg|round(1) }} kg</strong> of {{ loc.capacity_kg }} kg · {{ loc.fill_pct }}% full</p>
+      <div class="bin-meter {% if loc.is_full %}is-full{% endif %}" aria-hidden="true"><span style="width: {{ [loc.fill_pct, 100]|min }}%"></span></div>
+      {% if loc.is_full %}<p class="notice notice-error">Bin full. The kiosk won't accept bottles until it's emptied.</p>{% endif %}
+    </div>
+    <form method="POST" action="{{ url_for('kiosk_collect') }}">
+      <button class="btn btn-ghost btn-block" {% if not loc.bin_kg %}disabled{% endif %}>Empty bin (hauler collects it)</button>
+    </form>
+    {% if loc.junkshop %}<p class="muted small">Collected bottles go to {{ loc.junkshop.name }}.</p>{% endif %}
+
+    <h2 class="subhead">Waiting codes</h2>
+    {% if pending %}
+      <ul class="partner-list">
+        {% for t in pending %}
+          <li>
+            <span>
+              <a href="{{ url_for('partner', code=t.code) }}"><strong>{{ t.code }}</strong></a>
+              <span class="muted small">{{ t.user.name }}, about {{ t.bottle_count }} bottles</span>
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No codes waiting.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if loc.kind == "junkshop" %}
+  <section class="panel partner-batches">
+    <h2>Incoming from kiosks</h2>
+    <ul class="batch-list">
+      {% for b in batches %}
+        <li>
+          <div>
+            <strong>{{ b.title }}</strong>
+            {% if b.count %}
+              <span class="muted small">{{ b.count }} deposits · {{ "%.2f"|format(b.kg) }} kg</span>
+              <span class="muted small">From {{ b.kiosks|join(", ") }}</span>
+            {% else %}
+              <span class="muted small">Nothing at this stage.</span>
+            {% endif %}
+          </div>
+          <form method="POST" action="{{ url_for('junkshop_advance', field=b.field) }}">
+            <button class="btn btn-ghost btn-small" {% if not b.count %}disabled{% endif %}>{{ b.button }}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if loc.kind == "kiosk" %}
+  <section class="panel partner-recent">
+    <h2>Recent deposits</h2>
+    {% if recent %}
+      <ul class="partner-list">
+        {% for t in recent %}
+          <li>
+            <span>
+              <strong>{{ t.user.name }}</strong>
+              <span class="muted small">{{ "%.2f"|format(t.weight_kg) }} kg · {{ t.total_points }} points · {{ t.verified_at.strftime("%b %d, %I:%M %p") }}</span>
+            </span>
+            {% include "_status_pill.html" %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No deposits yet.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if has_rewards %}
+  <section class="panel">
+    <h2>Check a reward code</h2>
+    <form method="GET" class="lookup">
+      <label for="reward_code" class="visually-hidden">Reward code</label>
+      <input id="reward_code" name="reward_code" placeholder="Reward code, e.g. RW-9PDA" value="{{ reward_code }}" autocomplete="off" autocapitalize="characters">
+      <button class="btn btn-ghost" type="submit">Check</button>
+    </form>
+    {% if reward_error %}<p class="notice notice-error">{{ reward_error }}</p>{% endif %}
+    {% if found_code %}
+      {% set st = found_code.effective_status %}
+      <div class="found">
+        <p class="found-code">{{ found_code.code }}</p>
+        <p><strong>{{ found_code.reward.name }}</strong> for {{ found_code.user.name }}</p>
+        {% if st == "active" %}
+          <p class="muted small">Valid until {{ found_code.expires_at.strftime("%b %d") }}</p>
+          <form method="POST" action="{{ url_for('partner_use_reward', redemption_id=found_code.id) }}">
+            <button class="btn btn-sign btn-block">Give reward and mark as used</button>
+          </form>
+        {% elif st == "used" %}
+          <p class="notice notice-error">Already used on {{ found_code.used_at.strftime("%b %d") }}.</p>
+        {% else %}
+          <p class="notice notice-error">Expired on {{ found_code.expires_at.strftime("%b %d") }}.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

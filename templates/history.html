@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}History · The Wastepedition{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Your deposits</h1>
+  <p class="lede">Every deposit, with the weight the kiosk measured. Open one to see its points and where the bottles went.</p>
+</div>
+
+<section class="stat-strip stat-strip-compact" aria-label="Summary">
+  <div class="stat"><span class="stat-value">{{ summary.count }}</span><span class="stat-label">deposits</span></div>
+  <div class="stat"><span class="stat-value">{{ "%.1f"|format(summary.kg) }} kg</span><span class="stat-label">recycled and weighed</span></div>
+  <div class="stat"><span class="stat-value">{{ "{:,}".format(summary.points) }}</span><span class="stat-label">points earned</span></div>
+</section>
+
+{% if txns %}
+<div class="table-wrap">
+  <table class="history-table">
+    <thead>
+      <tr>
+        <th scope="col">Date</th>
+        <th scope="col">Kiosk</th>
+        <th scope="col">Type</th>
+        <th scope="col" class="num">Weight</th>
+        <th scope="col" class="num">Points</th>
+        <th scope="col">Status</th>
+        <th scope="col"><span class="visually-hidden">Receipt</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in txns %}
+      <tr>
+        <td data-label="Date">{{ t.created_at.strftime("%b %d, %Y") }}</td>
+        <td data-label="Kiosk" class="ht-shop">{{ t.location.name }}</td>
+        <td data-label="Type">{{ "QR scan" if t.method == "qr" else "Code" }}</td>
+        <td data-label="Weight" class="num">
+          {% if t.weight_kg %}{{ "%.2f"|format(t.weight_kg) }} kg
+            {% if t.over_quota_kg %}<span class="over-note">{{ "%.2f"|format(t.over_quota_kg) }} kg over quota</span>{% endif %}
+          {% else %}~{{ t.bottle_count }} bottles{% endif %}
+        </td>
+        <td data-label="Points" class="num">{% if t.status == "verified" %}+{{ t.total_points }}{% else %}–{% endif %}</td>
+        <td data-label="Status">{% include "_status_pill.html" %}</td>
+        <td class="ht-link"><a href="{{ url_for('receipt', txn_id=t.id) }}">Receipt <span class="visually-hidden">for {{ t.code }}</span></a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="panel empty">
+  <p>Nothing here yet. Once you return bottles, each deposit shows up here with its weight and points.</p>
+  <a class="btn btn-sign" href="{{ url_for('return_bottles') }}">Return bottles</a>
+</div>
+{% endif %}
+{% endblock %}

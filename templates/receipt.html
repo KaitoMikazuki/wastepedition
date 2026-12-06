@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Return {{ txn.code }} · The Wastepedition{% endblock %}
+
+{% block content %}
+{% set steps = [("pending", "QR scanned at the kiosk" if txn.method == "qr" else "Return code created"), ("verified", "Weighed at the kiosk")] %}
+{% set order = steps | map("first") | list %}
+{% set current = order.index(txn.status) if txn.status in order else -1 %}
+
+<a class="back-link" href="{{ url_for('history') }}">Back to history</a>
+
+<div class="receipt-layout">
+  <section class="ticket" aria-labelledby="ticket-title">
+    <div class="ticket-top">
+      <h1 id="ticket-title" class="visually-hidden">Return {{ txn.code }}</h1>
+      {% if txn.status == "pending" %}
+        <p class="ticket-instruction">Type this code into the kiosk keypad</p>
+      {% else %}
+        <p class="ticket-instruction">Return code</p>
+      {% endif %}
+      <p class="ticket-code">{{ txn.code }}</p>
+      <p class="ticket-shop">{{ txn.location.name }}</p>
+      <p class="muted small">{{ txn.location.setting }} kiosk · {{ txn.location.address }}{% if txn.location.hours %} · open {{ txn.location.hours }}{% endif %}</p>
+    </div>
+
+    <dl class="ticket-rows">
+      <div><dt>Date</dt><dd>{{ txn.created_at.strftime("%b %d, %Y, %I:%M %p") }}</dd></div>
+      <div><dt>{{ "Bottles counted" if txn.method == "qr" else "Your estimate" }}</dt><dd>~{{ txn.bottle_count }} bottles</dd></div>
+
+      {% if breakdown %}
+        <div><dt>Weighed</dt><dd>{{ "%.2f"|format(txn.weight_kg) }} kg</dd></div>
+        <div><dt>Counted for points</dt><dd>{{ "%.2f"|format(txn.counted_kg) }} kg</dd></div>
+        {% if txn.over_quota_kg %}
+          <div class="ticket-over"><dt>Over weekly quota</dt><dd>{{ "%.2f"|format(txn.over_quota_kg) }} kg, recycled</dd></div>
+        {% endif %}
+        <div class="ticket-sub"><dt>Weight points</dt><dd>{{ breakdown.base }}</dd></div>
+        {% if breakdown.clean_bonus %}<div class="ticket-sub"><dt>Clean bottles bonus</dt><dd>+{{ breakdown.clean_bonus }}</dd></div>{% endif %}
+        {% if breakdown.streak_bonus %}<div class="ticket-sub"><dt>First return this week</dt><dd>+{{ breakdown.streak_bonus }}</dd></div>{% endif %}
+        <div class="ticket-total"><dt>Points</dt><dd>{{ txn.total_points }}</dd></div>
+        <div><dt>Weighed by</dt><dd>{{ txn.verified_by }}</dd></div>
+      {% else %}
+        <div><dt>Weighed</dt><dd>Not yet</dd></div>
+        <div class="ticket-total"><dt>Points</dt><dd>After weighing</dd></div>
+      {% endif %}
+    </dl>
+
+    {% if txn.over_quota_kg %}
+      <p class="ticket-note">
+        Only the first {{ "%.1f"|format(quota_kg) }} kg you return each week earns points, so the extra {{ "%.2f"|format(txn.over_quota_kg) }} kg was recycled without points.
+        <a href="{{ url_for('home') }}#how-points-work">Why there's a quota</a>
+      </p>
+    {% endif %}
+  </section>
+
+  <div class="receipt-side">
+    <section class="panel">
+      <h2>Status</h2>
+      {% if txn.status == "rejected" %}
+        <div class="notice notice-error">
+          <p><strong>This batch wasn't accepted.</strong> {{ txn.reject_reason }}</p>
+          <p>Check the prep steps, then try again.</p>
+          <a class="btn btn-ghost" href="{{ url_for('return_bottles') }}">Return bottles</a>
+        </div>
+      {% else %}
+        <ol class="tracker">
+          {% for key, label in steps %}
+            <li class="{% if loop.index0 < current or (loop.index0 == current and txn.status == 'verified') %}is-done{% elif loop.index0 == current %}is-current{% endif %}">
+              <span class="tracker-dot" aria-hidden="true"></span>
+              <span>{{ label }}</span>
+            </li>
+          {% endfor %}
+        </ol>
+        {% if txn.status != "verified" %}
+          <p class="muted small tracker-hint">
+            Go to {{ txn.location.name }}, type this code on the keypad and put your bottles in. Your points show up here once the kiosk weighs them.
+          </p>
+        {% endif %}
+      {% endif %}
+    </section>
+
+    {% if txn.status == "verified" %}
+    <section class="panel">
+      <h2>Where your bottles went</h2>
+      <p class="muted small">Each handoff is logged, from the kiosk to a junkshop to the recycler, so you can follow your bottles.</p>
+      <ol class="journey">
+        {% for step in journey %}
+          <li class="{{ 'is-done' if step.date }}">
+            <span class="journey-label">{{ step.label }}</span>
+            <span class="journey-detail">{{ step.detail }}</span>
+            {% if step.date %}<span class="journey-date">{{ step.date.strftime("%b %d") }}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
